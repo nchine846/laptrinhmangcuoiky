@@ -1,0 +1,21 @@
+# Maven build output
+target/
+dependency-reduced-pom.xml
+*.jar
+*.war
+*.ear
+
+# Java compiled files & logs
+*.class
+*.log
+hs_err_pid*
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db
