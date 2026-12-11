@@ -1,5 +1,9 @@
 package com.caro.client.ui;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -21,10 +25,9 @@ import java.util.List;
 
 /**
  * Màn hình Bàn cờ (Game Board):
- * - Bàn cờ Caro 15x15 với highlight nước đi mới nhất & đường 5 ô chiến thắng.
- * - Đồng hồ đếm ngược 30 giây/lượt.
- * - Khung chat thời gian thực.
- * - Các nút: Đầu hàng, Xin chơi lại, Rời phòng.
+ * - Bàn cờ Caro 15x15 / 20x20 với highlight nước đi mới nhất, ô gợi ý (Hint) & đường 5 ô chiến thắng.
+ * - Hỗ trợ cả chế độ Người chơi (X/O) và chế độ Khán giả (Spectator Mode - chỉ xem & chat).
+ * - Đồng hồ đếm ngược, khung chat thời gian thực, nút Gợi ý (2 lần/trận), Đầu hàng, Xin chơi lại, Rời phòng.
  */
 public class GameFrame extends JFrame {
     private final ClientController controller;
@@ -39,6 +42,7 @@ public class GameFrame extends JFrame {
     private final JTextField chatInput = new JTextField();
     private final JButton sendChatBtn = new JButton("Gửi");
 
+    private final JButton hintBtn = new JButton("Gợi ý nước đi (2/2)");
     private final JButton surrenderBtn = new JButton("Đầu hàng");
     private final JButton rematchBtn = new JButton("Xin chơi lại");
     private final JButton leaveBtn = new JButton("Rời phòng");
@@ -46,6 +50,9 @@ public class GameFrame extends JFrame {
     private String yourSymbol = "";
     private String currentTurn = "";
     private boolean playing = false;
+    private boolean spectator = false;
+    private int hintsRemaining = 2;
+    private int maxHints = 2;
 
     public GameFrame(ClientController controller) {
         this.controller = controller;
@@ -132,12 +139,15 @@ public class GameFrame extends JFrame {
         chatBox.add(new JScrollPane(chatArea), BorderLayout.CENTER);
         chatBox.add(chatInputPanel, BorderLayout.SOUTH);
 
-        JPanel actionPanel = new JPanel(new GridLayout(3, 1, 6, 6));
+        JPanel actionPanel = new JPanel(new GridLayout(4, 1, 6, 6));
+        hintBtn.setBackground(new Color(123, 31, 162));
+        hintBtn.setForeground(Color.WHITE);
         surrenderBtn.setBackground(new Color(229, 57, 53));
         surrenderBtn.setForeground(Color.WHITE);
         rematchBtn.setBackground(new Color(46, 125, 50));
         rematchBtn.setForeground(Color.WHITE);
 
+        actionPanel.add(hintBtn);
         actionPanel.add(surrenderBtn);
         actionPanel.add(rematchBtn);
         actionPanel.add(leaveBtn);
@@ -152,8 +162,15 @@ public class GameFrame extends JFrame {
         sendChatBtn.addActionListener(e -> sendChat());
         chatInput.addActionListener(e -> sendChat());
 
+        hintBtn.addActionListener(e -> {
+            if (!spectator && playing && yourSymbol.equals(currentTurn) && hintsRemaining > 0) {
+                hintBtn.setEnabled(false);
+                controller.requestHint();
+            }
+        });
+
         surrenderBtn.addActionListener(e -> {
-            if (!playing) return;
+            if (spectator || !playing) return;
             int confirm = JOptionPane.showConfirmDialog(this,
                     "Bạn có chắc chắn muốn đầu hàng ván này?",
                     "Xác nhận đầu hàng",
@@ -164,6 +181,7 @@ public class GameFrame extends JFrame {
         });
 
         rematchBtn.addActionListener(e -> {
+            if (spectator) return;
             rematchBtn.setEnabled(false);
             appendChat("Hệ thống", "Đã gửi lời mời chơi lại tới đối thủ...");
             controller.sendRematchRequest();
@@ -173,8 +191,7 @@ public class GameFrame extends JFrame {
     }
 
     private void onBoardCellClicked(int row, int col) {
-        if (playing && yourSymbol.equals(currentTurn)) {
-            // Khóa tạm thời trong khi chờ Server xác nhận nước đi
+        if (!spectator && playing && yourSymbol.equals(currentTurn)) {
             boardPanel.setInteractive(false);
             controller.sendMove(row, col);
         }
@@ -189,7 +206,7 @@ public class GameFrame extends JFrame {
     }
 
     private void confirmAndLeave() {
-        if (playing) {
+        if (!spectator && playing) {
             int confirm = JOptionPane.showConfirmDialog(this,
                     "Ván đấu đang diễn ra! Rời phòng ngay bây giờ bạn sẽ bị xử THUA.\nBạn vẫn muốn rời phòng?",
                     "Xác nhận rời phòng",
@@ -202,44 +219,118 @@ public class GameFrame extends JFrame {
         controller.leaveRoom();
     }
 
-    public void enterWaitingRoom(String roomId, String roomName) {
+    public void enterWaitingRoom(String roomId, String roomName, int boardSize, int turnSeconds) {
+        this.spectator = false;
         this.playing = false;
         this.yourSymbol = "X";
         this.currentTurn = "";
-        boardPanel.resetBoard(15);
+        this.hintsRemaining = maxHints;
+
+        boardPanel.resetBoard(boardSize);
         boardPanel.setInteractive(false);
         chatArea.setText("");
 
-        roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName);
+        setTitle("Cờ Caro Online - Phòng " + roomId);
+        roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName + " (" + boardSize + "x" + boardSize + " | " + turnSeconds + "s/lượt)");
         playersLabel.setText("Bạn là chủ phòng (Quân X) — Đang chờ đối thủ vào phòng...");
         turnLabel.setText("ĐANG CHỜ ĐỐI THỦ...");
         turnLabel.setBackground(new Color(255, 248, 225));
         turnLabel.setForeground(new Color(141, 110, 99));
         timerLabel.setText("--");
 
+        hintBtn.setVisible(true);
+        surrenderBtn.setVisible(true);
+        rematchBtn.setVisible(true);
+        hintBtn.setEnabled(false);
+        updateHintButtonLabel();
         surrenderBtn.setEnabled(false);
         rematchBtn.setEnabled(false);
-        appendChat("Hệ thống", "Đã tạo phòng " + roomId + ". Hãy chờ đối thủ tham gia!");
+        leaveBtn.setText("Rời phòng");
+
+        pack();
+        setLocationRelativeTo(null);
+        appendChat("Hệ thống", "Đã tạo phòng " + roomId + " (" + boardSize + "x" + boardSize + ", " + turnSeconds + "s/lượt). Hãy chờ đối thủ tham gia!");
     }
 
-    public void startGame(String roomId, String roomName, int boardSize, int turnSeconds,
+    public void startGame(String roomId, String roomName, int boardSize, int turnSeconds, int maxHints,
                           String yourSymbol, String currentTurn,
                           String playerX, int playerXElo, String playerO, int playerOElo) {
+        this.spectator = false;
         this.yourSymbol = yourSymbol;
         this.currentTurn = currentTurn;
         this.playing = true;
+        this.maxHints = maxHints > 0 ? maxHints : 2;
+        this.hintsRemaining = this.maxHints;
 
         boardPanel.resetBoard(boardSize);
+        setTitle("Cờ Caro Online - Phòng " + roomId + " (Quân " + yourSymbol + ")");
         roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName + "  (Bạn cầm quân " + yourSymbol + ")");
         playersLabel.setText(String.format("X: %s (Elo %d)   vs   O: %s (Elo %d)",
                 playerX, playerXElo, playerO, playerOElo));
 
+        hintBtn.setVisible(true);
+        surrenderBtn.setVisible(true);
+        rematchBtn.setVisible(true);
         surrenderBtn.setEnabled(true);
         rematchBtn.setEnabled(false);
+        leaveBtn.setText("Rời phòng");
 
+        updateHintButtonLabel();
         updateTurnState(currentTurn);
         updateTimer(turnSeconds);
-        appendChat("Hệ thống", "Trận đấu bắt đầu! " + playerX + " (X) đi trước.");
+
+        pack();
+        setLocationRelativeTo(null);
+        appendChat("Hệ thống", "Trận đấu bắt đầu! " + playerX + " (X) đi trước. Bạn có " + this.maxHints + " lượt gợi ý.");
+    }
+
+    /**
+     * Mở bàn cờ ở chế độ Khán giả (Spectator Mode): đồng bộ lại toàn bộ các nước đi đã đánh.
+     */
+    public void enterSpectateMode(String roomId, String roomName, int boardSize, int remainingSeconds,
+                                  String status, String currentTurn,
+                                  String playerX, int playerXElo, String playerO, int playerOElo,
+                                  JsonArray moves) {
+        this.spectator = true;
+        this.yourSymbol = "";
+        this.currentTurn = currentTurn != null ? currentTurn : "";
+        this.playing = "PLAYING".equals(status);
+
+        boardPanel.resetBoard(boardSize);
+        boardPanel.setInteractive(false);
+        if (moves != null) {
+            for (JsonElement el : moves) {
+                JsonObject m = el.getAsJsonObject();
+                String sym = m.get("symbol").getAsString();
+                if (!sym.isEmpty()) {
+                    boardPanel.placePiece(m.get("row").getAsInt(), m.get("col").getAsInt(), sym.charAt(0));
+                }
+            }
+        }
+
+        setTitle("Cờ Caro Online - Đang theo dõi phòng " + roomId);
+        roomTitleLabel.setText("[KHÁN GIẢ] Phòng [" + roomId + "] - " + roomName + " (" + boardSize + "x" + boardSize + ")");
+        playersLabel.setText(String.format("X: %s (Elo %d)   vs   O: %s (Elo %d)",
+                playerX, playerXElo, playerO, playerOElo));
+
+        hintBtn.setVisible(false);
+        surrenderBtn.setVisible(false);
+        rematchBtn.setVisible(false);
+        leaveBtn.setText("Ngừng theo dõi");
+
+        if (playing) {
+            updateTurnState(this.currentTurn);
+            updateTimer(remainingSeconds);
+        } else {
+            turnLabel.setText("KHÁN GIẢ — ĐANG CHỜ VÁN MỚI");
+            turnLabel.setBackground(new Color(243, 229, 245));
+            turnLabel.setForeground(new Color(106, 27, 154));
+            timerLabel.setText("--");
+        }
+
+        pack();
+        setLocationRelativeTo(null);
+        appendChat("Hệ thống", "Bạn đang theo dõi trực tiếp trận đấu này (chế độ Khán giả).");
     }
 
     public void applyMove(int row, int col, String symbol, String nextTurn) {
@@ -251,16 +342,38 @@ public class GameFrame extends JFrame {
         }
     }
 
+    public void showHint(int row, int col, int remainingHints) {
+        this.hintsRemaining = remainingHints;
+        boardPanel.setHintCell(row, col);
+        updateHintButtonLabel();
+        hintBtn.setEnabled(false); // Mỗi lượt chỉ cần bấm 1 lần; sang lượt sau sẽ mở lại nếu còn lượt
+        char colLetter = (char) ('A' + col);
+        appendChat("Gợi ý AI", "Đề xuất đánh vào ô " + colLetter + (row + 1) + " (còn " + remainingHints + "/" + maxHints + " lượt gợi ý).");
+    }
+
+    private void updateHintButtonLabel() {
+        hintBtn.setText("Gợi ý nước đi (" + hintsRemaining + "/" + maxHints + ")");
+    }
+
     public void restoreTurnInteractiveIfNeeded() {
-        if (playing && yourSymbol.equals(currentTurn)) {
+        if (!spectator && playing && yourSymbol.equals(currentTurn)) {
             boardPanel.setInteractive(true);
+            hintBtn.setEnabled(hintsRemaining > 0);
         }
     }
 
     private void updateTurnState(String turn) {
         this.currentTurn = turn;
+        if (spectator) {
+            boardPanel.setInteractive(false);
+            turnLabel.setText("KHÁN GIẢ — LƯỢT QUÂN " + turn);
+            turnLabel.setBackground(new Color(243, 229, 245));
+            turnLabel.setForeground(new Color(106, 27, 154));
+            return;
+        }
         boolean myTurn = playing && yourSymbol.equals(turn);
         boardPanel.setInteractive(myTurn);
+        hintBtn.setEnabled(myTurn && hintsRemaining > 0);
         if (myTurn) {
             turnLabel.setText("TỚI LƯỢT BẠN (" + yourSymbol + ")");
             turnLabel.setBackground(new Color(200, 230, 201));
@@ -287,9 +400,11 @@ public class GameFrame extends JFrame {
                            String eloSummary) {
         this.playing = false;
         boardPanel.setInteractive(false);
+        boardPanel.clearHint();
         boardPanel.setWinningCells(winningCells);
+        hintBtn.setEnabled(false);
         surrenderBtn.setEnabled(false);
-        rematchBtn.setEnabled(true);
+        rematchBtn.setEnabled(!spectator);
 
         if (draw) {
             turnLabel.setText("KẾT QUẢ: HÒA!");
@@ -309,7 +424,7 @@ public class GameFrame extends JFrame {
     }
 
     public void enableRematchButton() {
-        if (!playing) {
+        if (!spectator && !playing) {
             rematchBtn.setEnabled(true);
         }
     }

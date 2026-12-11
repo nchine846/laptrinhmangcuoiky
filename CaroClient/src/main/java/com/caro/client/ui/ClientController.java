@@ -84,12 +84,28 @@ public class ClientController {
         socketClient.sendPacket(new Packet(MessageType.PROFILE));
     }
 
-    public void createRoom(String roomName) {
-        socketClient.sendPacket(new Packet(MessageType.CREATE_ROOM).put("roomName", roomName));
+    public void createRoom(String roomName, int boardSize, int turnSeconds, String password) {
+        socketClient.sendPacket(new Packet(MessageType.CREATE_ROOM)
+                .put("roomName", roomName)
+                .put("boardSize", boardSize)
+                .put("turnSeconds", turnSeconds)
+                .put("password", password != null ? password : ""));
     }
 
-    public void joinRoom(String roomId) {
-        socketClient.sendPacket(new Packet(MessageType.JOIN_ROOM).put("roomId", roomId));
+    public void joinRoom(String roomId, String password) {
+        socketClient.sendPacket(new Packet(MessageType.JOIN_ROOM)
+                .put("roomId", roomId)
+                .put("password", password != null ? password : ""));
+    }
+
+    public void spectateRoom(String roomId, String password) {
+        socketClient.sendPacket(new Packet(MessageType.SPECTATE_ROOM)
+                .put("roomId", roomId)
+                .put("password", password != null ? password : ""));
+    }
+
+    public void requestHint() {
+        socketClient.sendPacket(new Packet(MessageType.HINT_REQUEST));
     }
 
     public void quickMatch() {
@@ -169,7 +185,9 @@ public class ClientController {
                 lobbyFrame.setVisible(false);
                 gameFrame.enterWaitingRoom(
                         packet.getString("roomId", ""),
-                        packet.getString("roomName", ""));
+                        packet.getString("roomName", ""),
+                        packet.getInt("boardSize", 15),
+                        packet.getInt("turnSeconds", 30));
                 gameFrame.setVisible(true);
                 break;
 
@@ -181,6 +199,10 @@ public class ClientController {
             case MessageType.ROOM_LEFT:
                 gameFrame.setVisible(false);
                 lobbyFrame.setVisible(true);
+                String leaveMsg = packet.getString("message", "");
+                if (!leaveMsg.isEmpty()) {
+                    JOptionPane.showMessageDialog(lobbyFrame, leaveMsg, "Thông báo", JOptionPane.INFORMATION_MESSAGE);
+                }
                 requestProfile();
                 requestRoomList();
                 requestLeaderboard();
@@ -194,6 +216,7 @@ public class ClientController {
                         packet.getString("roomName", ""),
                         packet.getInt("boardSize", 15),
                         packet.getInt("turnSeconds", 30),
+                        packet.getInt("maxHints", 2),
                         packet.getString("yourSymbol", "X"),
                         packet.getString("currentTurn", "X"),
                         packet.getString("playerX", "X"),
@@ -202,6 +225,34 @@ public class ClientController {
                         packet.getInt("playerOElo", 1000)
                 );
                 gameFrame.setVisible(true);
+                break;
+
+            case MessageType.SPECTATE_START:
+                lobbyFrame.setVisible(false);
+                JsonArray moves = packet.getPayload().has("moves") && packet.getPayload().get("moves").isJsonArray()
+                        ? packet.getPayload().getAsJsonArray("moves")
+                        : new JsonArray();
+                gameFrame.enterSpectateMode(
+                        packet.getString("roomId", ""),
+                        packet.getString("roomName", ""),
+                        packet.getInt("boardSize", 15),
+                        packet.getInt("remainingSeconds", 30),
+                        packet.getString("status", "PLAYING"),
+                        packet.getString("currentTurn", ""),
+                        packet.getString("playerX", "Đang chờ..."),
+                        packet.getInt("playerXElo", 0),
+                        packet.getString("playerO", "Đang chờ..."),
+                        packet.getInt("playerOElo", 0),
+                        moves
+                );
+                gameFrame.setVisible(true);
+                break;
+
+            case MessageType.HINT_RESPONSE:
+                gameFrame.showHint(
+                        packet.getInt("row", -1),
+                        packet.getInt("col", -1),
+                        packet.getInt("remainingHints", 0));
                 break;
 
             case MessageType.MOVE_ACK:

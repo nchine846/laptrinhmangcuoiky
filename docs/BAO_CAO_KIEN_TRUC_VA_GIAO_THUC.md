@@ -68,11 +68,13 @@ flowchart TD
 | `LOGOUT` | *(rỗng)* | Đăng xuất tài khoản hiện tại. |
 | `PROFILE` | *(rỗng)* | Yêu cầu lấy lại thông tin cá nhân mới nhất (`elo`, `wins`, `losses`, `draws`). |
 | `LIST_ROOMS` | *(rỗng)* | Yêu cầu danh sách phòng đang mở và số người online. |
-| `CREATE_ROOM` | `roomName` | Tạo phòng chơi mới (người tạo mặc định cầm quân `X`). |
-| `JOIN_ROOM` | `roomId` | Tham gia phòng đang chờ (người vào sau cầm quân `O`, tự động bắt đầu trận). |
-| `QUICK_MATCH` | *(rỗng)* | Ghép trận nhanh (tự vào phòng trống đầu tiên, nếu không có thì tự tạo phòng). |
-| `LEAVE_ROOM` | *(rỗng)* | Rời khỏi phòng chơi (nếu đang trong trận sẽ tự động xử thua). |
-| `MOVE` | `row`, `col` | Gửi tọa độ nước đi (`0..14`) lên Server để kiểm tra hợp lệ và cập nhật bàn cờ. |
+| `CREATE_ROOM` | `roomName`, `boardSize` (`15`/`20`), `turnSeconds` (`15..60`), `password` (tùy chọn) | Tạo phòng chơi tùy chỉnh (kích thước bàn cờ, thời gian lượt, mật khẩu phòng). |
+| `JOIN_ROOM` | `roomId`, `password` (nếu có khóa) | Tham gia phòng đang chờ (người vào sau cầm quân `O`, tự động bắt đầu trận). |
+| `SPECTATE_ROOM` | `roomId`, `password` (nếu có khóa) | Vào theo dõi trực tiếp trận đấu với vai trò khán giả (Spectator). |
+| `QUICK_MATCH` | *(rỗng)* | Ghép trận nhanh (tự vào phòng công khai đang chờ đầu tiên, nếu không có thì tự tạo phòng). |
+| `LEAVE_ROOM` | *(rỗng)* | Rời khỏi phòng chơi (hoặc ngừng theo dõi nếu là khán giả). |
+| `MOVE` | `row`, `col` | Gửi tọa độ nước đi lên Server để kiểm tra hợp lệ và cập nhật bàn cờ. |
+| `HINT_REQUEST` | *(rỗng)* | Yêu cầu AI trên Server gợi ý nước đi tối ưu (tối đa 2 lần/trận, chỉ dùng khi tới lượt). |
 | `CHAT` | `message` | Gửi tin nhắn chat thời gian thực trong phòng chơi. |
 | `SURRENDER` | *(rỗng)* | Xin đầu hàng ván đấu hiện tại. |
 | `REMATCH_REQUEST` | *(rỗng)* | Gửi yêu cầu chơi lại sau khi kết thúc ván. |
@@ -92,9 +94,11 @@ flowchart TD
 | `ROOM_CREATED` | `roomId`, `roomName` | Xác nhận tạo phòng thành công, chuyển vào màn hình chờ đối thủ. |
 | `ROOM_JOINED` | `roomId`, `roomName` | Xác nhận đã vào phòng. |
 | `ROOM_LEFT` | `roomId` | Xác nhận đã rời phòng, quay lại Sảnh chờ. |
-| `GAME_START` | `roomId`, `roomName`, `boardSize`, `turnSeconds`, `yourSymbol`, `currentTurn`, `playerX`, `playerXElo`, `playerO`, `playerOElo` | Bắt đầu ván đấu mới cho cả 2 người chơi. |
+| `GAME_START` | `roomId`, `roomName`, `boardSize`, `turnSeconds`, `maxHints`, `yourSymbol`, `currentTurn`, `playerX`, `playerXElo`, `playerO`, `playerOElo` | Bắt đầu ván đấu mới cho cả 2 người chơi. |
+| `SPECTATE_START` | `roomId`, `roomName`, `boardSize`, `remainingSeconds`, `status`, `currentTurn`, `playerX`, `playerO`, `moves[]` | Đồng bộ toàn bộ trạng thái bàn cờ hiện tại cho khán giả mới vào theo dõi. |
 | `MOVE_ACK` | `roomId`, `row`, `col`, `symbol`, `nextTurn` | Xác nhận nước đi hợp lệ cho người vừa đánh. |
-| `OPPONENT_MOVE` | `roomId`, `row`, `col`, `symbol`, `nextTurn` | Gửi nước đi của đối thủ để cập nhật bàn cờ. |
+| `OPPONENT_MOVE` | `roomId`, `row`, `col`, `symbol`, `nextTurn` | Gửi nước đi mới cho đối thủ và toàn bộ khán giả đang theo dõi. |
+| `HINT_RESPONSE` | `roomId`, `row`, `col`, `remainingHints`, `maxHints` | Trả về tọa độ nước đi gợi ý tối ưu (chỉ gửi riêng cho người yêu cầu). |
 | `TURN_TIMER` | `roomId`, `currentTurn`, `remainingSeconds` | Đồng bộ số giây còn lại của lượt hiện tại (30s → 0s). |
 | `CHAT_MESSAGE` | `roomId`, `sender`, `message` | Hiển thị tin nhắn chat trong phòng. |
 | `GAME_OVER` | `roomId`, `draw`, `winner`, `loser`, `resultType`, `reason`, `winnerNewElo`, `winnerEloDelta`, `loserNewElo`, `loserEloDelta`, `winningCells[]` | Thông báo kết thúc ván, tô sáng 5 ô chiến thắng và cập nhật Elo. |

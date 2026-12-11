@@ -143,6 +143,140 @@ public class GameEngine {
     }
 
     /**
+     * Thuật toán AI Heuristic gợi ý nước đi tối ưu nhất cho người chơi `mySymbol`.
+     * Ưu tiên: (1) Đánh thắng ngay 5 quân, (2) Chặn đối thủ thắng 5 quân,
+     * (3) Tạo/chặn chuỗi 4 mở, (4) Tạo/chặn chuỗi 3 mở, (5) Ưu tiên gần trung tâm.
+     */
+    public synchronized int[] suggestBestMove(char mySymbol) {
+        if (finished || (mySymbol != SYMBOL_X && mySymbol != SYMBOL_O)) {
+            return null;
+        }
+        int center = size / 2;
+        if (moveCount == 0) {
+            return new int[]{center, center};
+        }
+
+        char oppSymbol = (mySymbol == SYMBOL_X) ? SYMBOL_O : SYMBOL_X;
+        int bestRow = -1;
+        int bestCol = -1;
+        long bestScore = Long.MIN_VALUE;
+
+        for (int r = 0; r < size; r++) {
+            for (int c = 0; c < size; c++) {
+                if (board[r][c] != EMPTY) {
+                    continue;
+                }
+                if (!hasNeighborWithin(r, c, 2)) {
+                    continue;
+                }
+
+                long attackScore = evaluateCell(r, c, mySymbol);
+                long defenseScore = evaluateCell(r, c, oppSymbol);
+                // Ưu tiên thắng ngay > chặn thua ngay > tấn công tốt hơn một chút so với phòng thủ
+                long totalScore;
+                if (attackScore >= 1_000_000L) {
+                    totalScore = 10_000_000L + attackScore;
+                } else if (defenseScore >= 1_000_000L) {
+                    totalScore = 5_000_000L + defenseScore;
+                } else {
+                    totalScore = attackScore * 11 / 10 + defenseScore;
+                }
+
+                // Tie-breaker: gần trung tâm bàn cờ hơn
+                int distToCenter = Math.abs(r - center) + Math.abs(c - center);
+                totalScore -= distToCenter;
+
+                if (totalScore > bestScore) {
+                    bestScore = totalScore;
+                    bestRow = r;
+                    bestCol = c;
+                }
+            }
+        }
+
+        // Phòng trường hợp hiếm không có ô trống quanh quân cờ nào
+        if (bestRow == -1) {
+            for (int r = 0; r < size; r++) {
+                for (int c = 0; c < size; c++) {
+                    if (board[r][c] == EMPTY) {
+                        return new int[]{r, c};
+                    }
+                }
+            }
+            return null;
+        }
+
+        return new int[]{bestRow, bestCol};
+    }
+
+    private boolean hasNeighborWithin(int row, int col, int radius) {
+        int rMin = Math.max(0, row - radius);
+        int rMax = Math.min(size - 1, row + radius);
+        int cMin = Math.max(0, col - radius);
+        int cMax = Math.min(size - 1, col + radius);
+        for (int r = rMin; r <= rMax; r++) {
+            for (int c = cMin; c <= cMax; c++) {
+                if (board[r][c] != EMPTY) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private long evaluateCell(int row, int col, char symbol) {
+        int[][] directions = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
+        long score = 0;
+
+        for (int[] dir : directions) {
+            int count = 1;
+            int openEnds = 0;
+
+            int r = row + dir[0];
+            int c = col + dir[1];
+            while (r >= 0 && r < size && c >= 0 && c < size && board[r][c] == symbol) {
+                count++;
+                r += dir[0];
+                c += dir[1];
+            }
+            if (r >= 0 && r < size && c >= 0 && c < size && board[r][c] == EMPTY) {
+                openEnds++;
+            }
+
+            r = row - dir[0];
+            c = col - dir[1];
+            while (r >= 0 && r < size && c >= 0 && c < size && board[r][c] == symbol) {
+                count++;
+                r -= dir[0];
+                c -= dir[1];
+            }
+            if (r >= 0 && r < size && c >= 0 && c < size && board[r][c] == EMPTY) {
+                openEnds++;
+            }
+
+            score += scorePattern(count, openEnds);
+        }
+        return score;
+    }
+
+    private long scorePattern(int count, int openEnds) {
+        if (count >= 5) return 1_000_000L;
+        if (count == 4) {
+            if (openEnds == 2) return 100_000L;
+            if (openEnds == 1) return 15_000L;
+        }
+        if (count == 3) {
+            if (openEnds == 2) return 10_000L;
+            if (openEnds == 1) return 1_500L;
+        }
+        if (count == 2) {
+            if (openEnds == 2) return 500L;
+            if (openEnds == 1) return 100L;
+        }
+        return openEnds == 2 ? 20L : 5L;
+    }
+
+    /**
      * Kết quả trả về sau khi kiểm tra 1 nước đi.
      */
     public static class MoveResult {

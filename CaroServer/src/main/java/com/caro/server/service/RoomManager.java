@@ -17,29 +17,29 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Tầng Service - Quản lý toàn bộ phòng chơi trên Server.
- * Dùng ConcurrentHashMap kết hợp đồng bộ hóa (synchronized) để chống Race Condition
- * khi nhiều người chơi cùng tạo phòng hoặc cùng bấm vào 1 phòng tại cùng một thời điểm.
+ * Hỗ trợ: tạo phòng tùy chỉnh (kích thước bàn cờ, thời gian lượt, mật khẩu),
+ * vào phòng, theo dõi trận đấu (Spectator), ghép trận nhanh và tự động hủy phòng trống.
  */
 public class RoomManager {
     private final ConcurrentHashMap<String, GameRoom> rooms = new ConcurrentHashMap<>();
     private final AtomicInteger roomSeq = new AtomicInteger(1000);
     private final ScheduledExecutorService turnTimerScheduler = Executors.newScheduledThreadPool(4);
 
-    private final int boardSize;
-    private final int turnSeconds;
+    private final int defaultBoardSize;
+    private final int defaultTurnSeconds;
     private final UserDAO userDAO;
     private final MatchDAO matchDAO;
     private final AuthService authService;
 
-    public RoomManager(int boardSize, int turnSeconds, UserDAO userDAO, MatchDAO matchDAO, AuthService authService) {
-        this.boardSize = boardSize;
-        this.turnSeconds = turnSeconds;
+    public RoomManager(int defaultBoardSize, int defaultTurnSeconds, UserDAO userDAO, MatchDAO matchDAO, AuthService authService) {
+        this.defaultBoardSize = defaultBoardSize;
+        this.defaultTurnSeconds = defaultTurnSeconds;
         this.userDAO = userDAO;
         this.matchDAO = matchDAO;
         this.authService = authService;
     }
 
-    public synchronized GameRoom createRoom(ClientHandler host, String roomName) {
+    public synchronized GameRoom createRoom(ClientHandler host, String roomName, int boardSize, int turnSeconds, String password) {
         if (host.getCurrentRoom() != null) {
             host.sendPacket(Packet.error("Bạn đang ở trong một phòng khác."));
             return null;
@@ -52,22 +52,35 @@ public class RoomManager {
             safeName = safeName.substring(0, 40);
         }
 
-        GameRoom room = new GameRoom(id, safeName, host, boardSize, turnSeconds, userDAO, matchDAO, turnTimerScheduler);
+        // Validate kích thước bàn cờ (15 hoặc 20, mặc định defaultBoardSize)
+        int validBoardSize = (boardSize == 15 || boardSize == 20) ? boardSize : defaultBoardSize;
+        // Validate thời gian mỗi lượt (10..120 giây, mặc định defaultTurnSeconds)
+        int validTurnSeconds = (turnSeconds >= 10 && turnSeconds <= 120) ? turnSeconds : defaultTurnSeconds;
+        String safePassword = (password != null) ? password.trim() : "";
+        if (safePassword.length() > 30) {
+            safePassword = safePassword.substring(0, 30);
+        }
+
+        GameRoom room = new GameRoom(id, safeName, host, validBoardSize, validTurnSeconds, safePassword,
+                userDAO, matchDAO, turnTimerScheduler);
         rooms.put(id, room);
         host.setCurrentRoom(room);
 
         host.sendPacket(new Packet(MessageType.ROOM_CREATED)
                 .put("roomId", id)
-                .put("roomName", safeName));
+                .put("roomName", safeName)
+                .put("boardSize", validBoardSize)
+                .put("turnSeconds", validTurnSeconds)
+                .put("hasPassword", room.hasPassword()));
         broadcastRoomListToLobby();
         return room;
     }
 
     /**
      * Đồng bộ hóa khi nhiều Client cùng yêu cầu vào 1 phòng.
-     * Chỉ 1 người vào được, người còn lại nhận thông báo phòng đã đầy.
+     * Kiểm tra mật khẩu nếu là phòng riêng tư.
      */
-    public synchronized void joinRoom(ClientHandler guest, String roomId) {
+    public synchronized void joinRoom(ClientHandler guest, String roomId, String password) {
         if (guest.getCurrentRoom() != null) {
             guest.sendPacket(Packet.error("Bạn đang ở trong một phòng khác."));
             return;
@@ -81,8 +94,12 @@ public class RoomManager {
             guest.sendPacket(Packet.error("Phòng không tồn tại hoặc đã bị hủy."));
             return;
         }
+        if (!room.checkPassword(password)) {
+            guest.sendPacket(Packet.error("Mật khẩu phòng không chính xác."));
+            return;
+        }
         if (!room.join(guest)) {
-            guest.sendPacket(Packet.error("Phòng đã đầy hoặc đang trong trận đấu."));
+            guest.sendPacket(Packet.error("Phòng đã đầy hoặc đang trong trận đấu. Bạn có thể bấm 'Xem trận đấu' để theo dõi!"));
             return;
         }
 
@@ -95,7 +112,35 @@ public class RoomManager {
     }
 
     /**
-     * Ghép trận nhanh (Quick Match): tự động vào phòng đang chờ đầu tiên, nếu không có thì tạo phòng mới.
+     * Vào theo dõi trực tiếp trận đấu (Spectator Mode).
+     */
+    public synchronized void spectateRoom(ClientHandler spectator, String roomId, String password) {
+        if (spectator.getCurrentRoom() != null) {
+            spectator.sendPacket(Packet.error("Bạn đang ở trong một phòng khác."));
+            return;
+        }
+        if (roomId == null || roomId.trim().isEmpty()) {
+            spectator.sendPacket(Packet.error("Mã phòng không hợp lệ."));
+            return;
+        }
+        GameRoom room = rooms.get(roomId.trim());
+        if (room == null || room.isEmpty()) {
+            spectator.sendPacket(Packet.error("Phòng không tồn tại hoặc đã bị hủy."));
+            return;
+        }
+        if (!room.checkPassword(password)) {
+            spectator.sendPacket(Packet.error("Mật khẩu phòng không chính xác."));
+            return;
+        }
+        if (!room.addSpectator(spectator)) {
+            spectator.sendPacket(Packet.error("Không thể theo dõi phòng này."));
+            return;
+        }
+        broadcastRoomListToLobby();
+    }
+
+    /**
+     * Ghép trận nhanh (Quick Match): chỉ tự động vào phòng công khai (không mật khẩu) đang chờ.
      */
     public synchronized void quickMatch(ClientHandler player) {
         if (player.getCurrentRoom() != null) {
@@ -103,12 +148,13 @@ public class RoomManager {
             return;
         }
         for (GameRoom room : rooms.values()) {
-            if (room.isJoinable()) {
-                joinRoom(player, room.getRoomId());
+            if (room.isJoinable() && !room.hasPassword()) {
+                joinRoom(player, room.getRoomId(), "");
                 return;
             }
         }
-        createRoom(player, "Ghép nhanh - " + player.getCurrentUser().getUsername());
+        createRoom(player, "Ghép nhanh - " + player.getCurrentUser().getUsername(),
+                defaultBoardSize, defaultTurnSeconds, "");
     }
 
     public synchronized void leaveRoom(ClientHandler player, boolean disconnected) {

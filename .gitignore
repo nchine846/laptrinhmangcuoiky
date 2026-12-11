@@ -10,6 +10,9 @@ dependency-reduced-pom.xml
 *.log
 hs_err_pid*
 
+# Local server config with DB credentials (do not push to GitHub)
+/server.properties
+
 # IDE & OS files
 .idea/
 *.iml

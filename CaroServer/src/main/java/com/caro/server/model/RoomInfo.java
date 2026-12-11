@@ -9,14 +9,23 @@ public class RoomInfo {
     private String hostName;
     private int playerCount;
     private int maxPlayers;
+    private int spectatorCount;
+    private int boardSize;
+    private int turnSeconds;
+    private boolean hasPassword;
     private String status; // WAITING, PLAYING
 
-    public RoomInfo(String roomId, String roomName, String hostName, int playerCount, int maxPlayers, String status) {
+    public RoomInfo(String roomId, String roomName, String hostName, int playerCount, int maxPlayers,
+                    int spectatorCount, int boardSize, int turnSeconds, boolean hasPassword, String status) {
         this.roomId = roomId;
         this.roomName = roomName;
         this.hostName = hostName;
         this.playerCount = playerCount;
         this.maxPlayers = maxPlayers;
+        this.spectatorCount = spectatorCount;
+        this.boardSize = boardSize;
+        this.turnSeconds = turnSeconds;
+        this.hasPassword = hasPassword;
         this.status = status;
     }
 
@@ -38,6 +47,22 @@ public class RoomInfo {
 
     public int getMaxPlayers() {
         return maxPlayers;
+    }
+
+    public int getSpectatorCount() {
+        return spectatorCount;
+    }
+
+    public int getBoardSize() {
+        return boardSize;
+    }
+
+    public int getTurnSeconds() {
+        return turnSeconds;
+    }
+
+    public boolean isHasPassword() {
+        return hasPassword;
     }
 
     public String getStatus() {

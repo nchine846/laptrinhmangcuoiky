@@ -88,4 +88,39 @@ class GameEngineTest {
         assertEquals(1000, equalDraw[0]);
         assertEquals(1000, equalDraw[1]);
     }
+
+    @Test
+    void testHintSuggestsCenterOnEmptyBoard() {
+        GameEngine engine = new GameEngine(15);
+        int[] hint = engine.suggestBestMove('X');
+        assertNotNull(hint);
+        assertEquals(7, hint[0]);
+        assertEquals(7, hint[1]);
+    }
+
+    @Test
+    void testHintCompletesWinningFiveOrBlocksOpponent() {
+        GameEngine engine = new GameEngine(15);
+        // X có 4 quân liên tiếp (7,3)..(7,6), O ở hàng khác
+        engine.makeMove(7, 3, 'X');
+        engine.makeMove(0, 0, 'O');
+        engine.makeMove(7, 4, 'X');
+        engine.makeMove(0, 1, 'O');
+        engine.makeMove(7, 5, 'X');
+        engine.makeMove(0, 2, 'O');
+        engine.makeMove(7, 6, 'X');
+
+        // Đến lượt O: gợi ý cho O phải chặn 1 trong 2 đầu (7,2) hoặc (7,7)
+        int[] blockHint = engine.suggestBestMove('O');
+        assertNotNull(blockHint);
+        assertEquals(7, blockHint[0]);
+        assertTrue(blockHint[1] == 2 || blockHint[1] == 7);
+
+        // Nếu O đánh chỗ khác, đến lượt X: gợi ý cho X phải đánh thắng ngay ở (7,2) hoặc (7,7)
+        engine.makeMove(0, 3, 'O');
+        int[] winHint = engine.suggestBestMove('X');
+        assertNotNull(winHint);
+        assertEquals(7, winHint[0]);
+        assertTrue(winHint[1] == 2 || winHint[1] == 7);
+    }
 }

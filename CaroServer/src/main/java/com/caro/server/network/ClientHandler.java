@@ -143,11 +143,29 @@ public class ClientHandler implements Runnable {
                 break;
 
             case MessageType.CREATE_ROOM:
-                roomManager.createRoom(this, packet.getString("roomName", ""));
+                roomManager.createRoom(
+                        this,
+                        packet.getString("roomName", ""),
+                        packet.getInt("boardSize", 15),
+                        packet.getInt("turnSeconds", 30),
+                        packet.getString("password", "")
+                );
                 break;
 
             case MessageType.JOIN_ROOM:
-                roomManager.joinRoom(this, packet.getString("roomId", ""));
+                roomManager.joinRoom(
+                        this,
+                        packet.getString("roomId", ""),
+                        packet.getString("password", "")
+                );
+                break;
+
+            case MessageType.SPECTATE_ROOM:
+                roomManager.spectateRoom(
+                        this,
+                        packet.getString("roomId", ""),
+                        packet.getString("password", "")
+                );
                 break;
 
             case MessageType.QUICK_MATCH:
@@ -165,6 +183,14 @@ public class ClientHandler implements Runnable {
                     int row = packet.getInt("row", -1);
                     int col = packet.getInt("col", -1);
                     currentRoom.handleMove(this, row, col);
+                }
+                break;
+
+            case MessageType.HINT_REQUEST:
+                if (currentRoom == null) {
+                    sendPacket(Packet.error("Bạn chưa ở trong phòng chơi nào."));
+                } else {
+                    currentRoom.handleHintRequest(this);
                 }
                 break;
 

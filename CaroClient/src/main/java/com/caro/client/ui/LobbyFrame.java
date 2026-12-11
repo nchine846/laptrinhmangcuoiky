@@ -6,26 +6,32 @@ import com.google.gson.JsonObject;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 /**
  * Màn hình Sảnh chờ (Lobby):
  * - Thông tin cá nhân (Username, Elo, Thắng/Thua/Hòa) & số người online.
- * - Danh sách phòng chơi (Tạo phòng, Vào phòng, Ghép trận nhanh, Làm mới).
+ * - Danh sách phòng chơi (Tạo phòng tùy chỉnh, Vào phòng, Xem trận đấu/Theo dõi, Ghép trận nhanh, Làm mới).
  * - Bảng xếp hạng Top Elo & Lịch sử trận đấu.
  */
 public class LobbyFrame extends JFrame {
@@ -44,11 +50,11 @@ public class LobbyFrame extends JFrame {
         this.controller = controller;
         setTitle("Cờ Caro Online - Sảnh chờ (Lobby)");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(820, 560);
+        setSize(940, 580);
         setLocationRelativeTo(null);
 
         roomModel = new DefaultTableModel(
-                new Object[]{"Mã phòng", "Tên phòng", "Chủ phòng", "Sĩ số", "Trạng thái"}, 0) {
+                new Object[]{"Mã phòng", "Tên phòng", "Chủ phòng", "Bàn cờ", "Thời gian", "Người chơi", "Khán giả", "Mật khẩu", "Trạng thái"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -134,7 +140,15 @@ public class LobbyFrame extends JFrame {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) {
-                    joinSelectedRoom();
+                    int row = roomTable.getSelectedRow();
+                    if (row >= 0) {
+                        String status = String.valueOf(roomModel.getValueAt(row, 8));
+                        if ("Đang đấu".equals(status)) {
+                            spectateSelectedRoom();
+                        } else {
+                            joinSelectedRoom();
+                        }
+                    }
                 }
             }
         });
@@ -142,33 +156,120 @@ public class LobbyFrame extends JFrame {
         panel.add(new JScrollPane(roomTable), BorderLayout.CENTER);
 
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
-        JButton createBtn = new JButton("Tạo phòng mới");
-        JButton joinBtn = new JButton("Vào phòng đã chọn");
+        JButton createBtn = new JButton("Tạo phòng tùy chỉnh");
+        JButton joinBtn = new JButton("Vào chơi");
+        JButton spectateBtn = new JButton("Xem trận đấu");
         JButton quickBtn = new JButton("Ghép trận nhanh");
         JButton refreshBtn = new JButton("Làm mới");
 
-        quickBtn.setBackground(new Color(46, 125, 50));
-        quickBtn.setForeground(Color.WHITE);
         createBtn.setBackground(new Color(25, 118, 210));
         createBtn.setForeground(Color.WHITE);
+        spectateBtn.setBackground(new Color(123, 31, 162));
+        spectateBtn.setForeground(Color.WHITE);
+        quickBtn.setBackground(new Color(46, 125, 50));
+        quickBtn.setForeground(Color.WHITE);
 
-        createBtn.addActionListener(e -> {
-            String roomName = JOptionPane.showInputDialog(this, "Nhập tên phòng chơi:", "Tạo phòng mới", JOptionPane.PLAIN_MESSAGE);
-            if (roomName != null) {
-                controller.createRoom(roomName.trim());
-            }
-        });
+        createBtn.addActionListener(e -> showCustomRoomDialog());
         joinBtn.addActionListener(e -> joinSelectedRoom());
+        spectateBtn.addActionListener(e -> spectateSelectedRoom());
         quickBtn.addActionListener(e -> controller.quickMatch());
         refreshBtn.addActionListener(e -> controller.requestRoomList());
 
         controls.add(createBtn);
         controls.add(joinBtn);
+        controls.add(spectateBtn);
         controls.add(quickBtn);
         controls.add(refreshBtn);
         panel.add(controls, BorderLayout.SOUTH);
 
         return panel;
+    }
+
+    /**
+     * Hộp thoại Tạo phòng tùy chỉnh (Tên phòng, Kích thước bàn cờ 15x15 / 20x20, Thời gian mỗi lượt, Mật khẩu tùy chọn).
+     */
+    private void showCustomRoomDialog() {
+        JPanel form = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        JTextField nameField = new JTextField(18);
+        JComboBox<String> sizeBox = new JComboBox<>(new String[]{"15x15 (Tiêu chuẩn)", "20x20 (Bàn lớn)"});
+        JComboBox<String> timerBox = new JComboBox<>(new String[]{"15 giây / lượt", "30 giây / lượt", "45 giây / lượt", "60 giây / lượt"});
+        timerBox.setSelectedIndex(1); // Mặc định 30s
+        JPasswordField passwordField = new JPasswordField(18);
+
+        gbc.gridx = 0; gbc.gridy = 0; form.add(new JLabel("Tên phòng:"), gbc);
+        gbc.gridx = 1; gbc.gridy = 0; form.add(nameField, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 1; form.add(new JLabel("Kích thước bàn cờ:"), gbc);
+        gbc.gridx = 1; gbc.gridy = 1; form.add(sizeBox, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 2; form.add(new JLabel("Thời gian mỗi lượt:"), gbc);
+        gbc.gridx = 1; gbc.gridy = 2; form.add(timerBox, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 3; form.add(new JLabel("Mật khẩu (tùy chọn):"), gbc);
+        gbc.gridx = 1; gbc.gridy = 3; form.add(passwordField, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 4; gbc.gridwidth = 2;
+        JLabel hint = new JLabel("Để trống mật khẩu nếu muốn tạo phòng công khai.");
+        hint.setFont(new Font("SansSerif", Font.ITALIC, 11));
+        hint.setForeground(Color.GRAY);
+        form.add(hint, gbc);
+
+        int result = JOptionPane.showConfirmDialog(this, form, "Tạo phòng chơi tùy chỉnh",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result == JOptionPane.OK_OPTION) {
+            String roomName = nameField.getText().trim();
+            int boardSize = (sizeBox.getSelectedIndex() == 1) ? 20 : 15;
+            int[] timerValues = {15, 30, 45, 60};
+            int turnSeconds = timerValues[timerBox.getSelectedIndex()];
+            String password = new String(passwordField.getPassword()).trim();
+            controller.createRoom(roomName, boardSize, turnSeconds, password);
+        }
+    }
+
+    private String promptPasswordIfNeeded(int selectedRow) {
+        String lockText = String.valueOf(roomModel.getValueAt(selectedRow, 7));
+        if (!"Có khóa".equals(lockText)) {
+            return "";
+        }
+        JPasswordField pf = new JPasswordField(16);
+        int ok = JOptionPane.showConfirmDialog(this, pf, "Phòng có mật khẩu — Nhập mật khẩu:",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (ok != JOptionPane.OK_OPTION) {
+            return null;
+        }
+        return new String(pf.getPassword());
+    }
+
+    private void joinSelectedRoom() {
+        int selected = roomTable.getSelectedRow();
+        if (selected < 0) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một phòng trong danh sách.", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String password = promptPasswordIfNeeded(selected);
+        if (password == null) {
+            return;
+        }
+        String roomId = String.valueOf(roomModel.getValueAt(selected, 0));
+        controller.joinRoom(roomId, password);
+    }
+
+    private void spectateSelectedRoom() {
+        int selected = roomTable.getSelectedRow();
+        if (selected < 0) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một phòng để theo dõi.", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String password = promptPasswordIfNeeded(selected);
+        if (password == null) {
+            return;
+        }
+        String roomId = String.valueOf(roomModel.getValueAt(selected, 0));
+        controller.spectateRoom(roomId, password);
     }
 
     private JPanel buildLeaderboardTab() {
@@ -201,16 +302,6 @@ public class LobbyFrame extends JFrame {
         return panel;
     }
 
-    private void joinSelectedRoom() {
-        int selected = roomTable.getSelectedRow();
-        if (selected < 0) {
-            JOptionPane.showMessageDialog(this, "Vui lòng chọn một phòng trong danh sách.", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        String roomId = String.valueOf(roomModel.getValueAt(selected, 0));
-        controller.joinRoom(roomId);
-    }
-
     public void updateProfile(String username, int elo, int wins, int losses, int draws) {
         profileLabel.setText(String.format("Người chơi: %s  |  Elo: %d  |  Thắng: %d  -  Thua: %d  -  Hòa: %d",
                 username, elo, wins, losses, draws));
@@ -223,11 +314,20 @@ public class LobbyFrame extends JFrame {
         for (JsonElement el : rooms) {
             JsonObject obj = el.getAsJsonObject();
             String status = "PLAYING".equals(obj.get("status").getAsString()) ? "Đang đấu" : "Đang chờ";
+            int boardSize = obj.has("boardSize") ? obj.get("boardSize").getAsInt() : 15;
+            int turnSeconds = obj.has("turnSeconds") ? obj.get("turnSeconds").getAsInt() : 30;
+            int specCount = obj.has("spectatorCount") ? obj.get("spectatorCount").getAsInt() : 0;
+            boolean hasPwd = obj.has("hasPassword") && obj.get("hasPassword").getAsBoolean();
+
             roomModel.addRow(new Object[]{
                     obj.get("roomId").getAsString(),
                     obj.get("roomName").getAsString(),
                     obj.get("hostName").getAsString(),
+                    boardSize + "x" + boardSize,
+                    turnSeconds + "s",
                     obj.get("playerCount").getAsInt() + "/" + obj.get("maxPlayers").getAsInt(),
+                    specCount,
+                    hasPwd ? "Có khóa" : "Công khai",
                     status
             });
         }

@@ -17,36 +17,36 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Component vẽ bàn cờ Caro (15x15), quân X/O sắc nét, highlight nước đi cuối và đường 5 quân chiến thắng.
+ * Component vẽ bàn cờ Caro (15x15 hoặc 20x20), quân X/O sắc nét,
+ * highlight nước đi cuối, ô gợi ý (Hint) và đường 5 quân chiến thắng.
  */
 public class BoardPanel extends JPanel {
-    private static final int CELL_SIZE = 38;
     private static final int MARGIN = 28;
 
     private static final Color BOARD_BG = new Color(245, 226, 188);
     private static final Color GRID_COLOR = new Color(138, 108, 72);
     private static final Color LAST_MOVE_BG = new Color(255, 236, 128, 170);
+    private static final Color HINT_CELL_BG = new Color(186, 104, 200, 110);
+    private static final Color HINT_BORDER_COLOR = new Color(123, 31, 162);
     private static final Color WIN_CELL_BG = new Color(110, 231, 130, 175);
     private static final Color X_COLOR = new Color(211, 47, 47);
     private static final Color O_COLOR = new Color(25, 118, 210);
     private static final Color WIN_LINE_COLOR = new Color(255, 152, 0);
 
     private int boardSize = 15;
+    private int cellSize = 38;
     private char[][] board;
     private int lastRow = -1;
     private int lastCol = -1;
+    private int hintRow = -1;
+    private int hintCol = -1;
     private List<int[]> winningCells = new ArrayList<>();
     private boolean interactive = false;
     private BiConsumer<Integer, Integer> onCellClicked;
 
     public BoardPanel(int boardSize, BiConsumer<Integer, Integer> onCellClicked) {
-        this.boardSize = boardSize;
         this.onCellClicked = onCellClicked;
-        this.board = new char[boardSize][boardSize];
-
-        int pixelSize = MARGIN * 2 + boardSize * CELL_SIZE;
-        setPreferredSize(new Dimension(pixelSize, pixelSize));
-        setMinimumSize(new Dimension(pixelSize, pixelSize));
+        applyBoardSize(boardSize);
         setBackground(BOARD_BG);
 
         addMouseListener(new MouseAdapter() {
@@ -55,8 +55,8 @@ public class BoardPanel extends JPanel {
                 if (!interactive || onCellClicked == null) {
                     return;
                 }
-                int col = (e.getX() - MARGIN) / CELL_SIZE;
-                int row = (e.getY() - MARGIN) / CELL_SIZE;
+                int col = (e.getX() - MARGIN) / cellSize;
+                int row = (e.getY() - MARGIN) / cellSize;
                 if (row >= 0 && row < BoardPanel.this.boardSize
                         && col >= 0 && col < BoardPanel.this.boardSize
                         && board[row][col] == '\0') {
@@ -66,14 +66,22 @@ public class BoardPanel extends JPanel {
         });
     }
 
-    public void resetBoard(int newSize) {
+    private void applyBoardSize(int newSize) {
         this.boardSize = newSize;
+        this.cellSize = (newSize >= 20) ? 30 : 38;
         this.board = new char[newSize][newSize];
+        int pixelSize = MARGIN * 2 + newSize * cellSize;
+        setPreferredSize(new Dimension(pixelSize, pixelSize));
+        setMinimumSize(new Dimension(pixelSize, pixelSize));
+    }
+
+    public void resetBoard(int newSize) {
+        applyBoardSize(newSize);
         this.lastRow = -1;
         this.lastCol = -1;
+        this.hintRow = -1;
+        this.hintCol = -1;
         this.winningCells.clear();
-        int pixelSize = MARGIN * 2 + newSize * CELL_SIZE;
-        setPreferredSize(new Dimension(pixelSize, pixelSize));
         revalidate();
         repaint();
     }
@@ -88,8 +96,22 @@ public class BoardPanel extends JPanel {
             board[row][col] = symbol;
             lastRow = row;
             lastCol = col;
+            hintRow = -1;
+            hintCol = -1;
             repaint();
         }
+    }
+
+    public void setHintCell(int row, int col) {
+        this.hintRow = row;
+        this.hintCol = col;
+        repaint();
+    }
+
+    public void clearHint() {
+        this.hintRow = -1;
+        this.hintCol = -1;
+        repaint();
     }
 
     public void setWinningCells(List<int[]> cells) {
@@ -103,7 +125,7 @@ public class BoardPanel extends JPanel {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        int gridPixelSize = boardSize * CELL_SIZE;
+        int gridPixelSize = boardSize * cellSize;
 
         // Nền bàn cờ
         g2.setColor(BOARD_BG);
@@ -112,14 +134,14 @@ public class BoardPanel extends JPanel {
         // Tô màu nước đi gần nhất
         if (lastRow >= 0 && lastCol >= 0) {
             g2.setColor(LAST_MOVE_BG);
-            g2.fillRect(MARGIN + lastCol * CELL_SIZE + 1, MARGIN + lastRow * CELL_SIZE + 1, CELL_SIZE - 1, CELL_SIZE - 1);
+            g2.fillRect(MARGIN + lastCol * cellSize + 1, MARGIN + lastRow * cellSize + 1, cellSize - 1, cellSize - 1);
         }
 
         // Tô màu các ô chiến thắng
         if (!winningCells.isEmpty()) {
             g2.setColor(WIN_CELL_BG);
             for (int[] cell : winningCells) {
-                g2.fillRect(MARGIN + cell[1] * CELL_SIZE + 1, MARGIN + cell[0] * CELL_SIZE + 1, CELL_SIZE - 1, CELL_SIZE - 1);
+                g2.fillRect(MARGIN + cell[1] * cellSize + 1, MARGIN + cell[0] * cellSize + 1, cellSize - 1, cellSize - 1);
             }
         }
 
@@ -127,7 +149,7 @@ public class BoardPanel extends JPanel {
         g2.setColor(GRID_COLOR);
         g2.setStroke(new BasicStroke(1.2f));
         for (int i = 0; i <= boardSize; i++) {
-            int offset = MARGIN + i * CELL_SIZE;
+            int offset = MARGIN + i * cellSize;
             g2.drawLine(MARGIN, offset, MARGIN + gridPixelSize, offset);
             g2.drawLine(offset, MARGIN, offset, MARGIN + gridPixelSize);
         }
@@ -138,30 +160,49 @@ public class BoardPanel extends JPanel {
         FontMetrics fm = g2.getFontMetrics();
         for (int i = 0; i < boardSize; i++) {
             String colLabel = String.valueOf((char) ('A' + i));
-            int cx = MARGIN + i * CELL_SIZE + (CELL_SIZE - fm.stringWidth(colLabel)) / 2;
+            int cx = MARGIN + i * cellSize + (cellSize - fm.stringWidth(colLabel)) / 2;
             g2.drawString(colLabel, cx, MARGIN - 8);
 
             String rowLabel = String.valueOf(i + 1);
-            int ry = MARGIN + i * CELL_SIZE + (CELL_SIZE + fm.getAscent()) / 2 - 2;
+            int ry = MARGIN + i * cellSize + (cellSize + fm.getAscent()) / 2 - 2;
             g2.drawString(rowLabel, MARGIN - fm.stringWidth(rowLabel) - 6, ry);
         }
 
+        // Vẽ ô Gợi ý (Hint) nếu đang có
+        if (hintRow >= 0 && hintRow < boardSize && hintCol >= 0 && hintCol < boardSize && board[hintRow][hintCol] == '\0') {
+            int hx = MARGIN + hintCol * cellSize;
+            int hy = MARGIN + hintRow * cellSize;
+            g2.setColor(HINT_CELL_BG);
+            g2.fillRect(hx + 2, hy + 2, cellSize - 3, cellSize - 3);
+            g2.setColor(HINT_BORDER_COLOR);
+            float[] dash = {5.0f, 3.0f};
+            g2.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10.0f, dash, 0.0f));
+            g2.drawRect(hx + 3, hy + 3, cellSize - 6, cellSize - 6);
+
+            g2.setFont(new Font("SansSerif", Font.BOLD, Math.max(14, cellSize / 2)));
+            FontMetrics hfm = g2.getFontMetrics();
+            String star = "★";
+            int sx = hx + (cellSize - hfm.stringWidth(star)) / 2;
+            int sy = hy + (cellSize + hfm.getAscent()) / 2 - 3;
+            g2.drawString(star, sx, sy);
+        }
+
         // Vẽ quân X và O
-        g2.setStroke(new BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        int pad = 8;
+        g2.setStroke(new BasicStroke(boardSize >= 20 ? 2.6f : 3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int pad = boardSize >= 20 ? 6 : 8;
         for (int r = 0; r < boardSize; r++) {
             for (int c = 0; c < boardSize; c++) {
                 char piece = board[r][c];
                 if (piece == '\0') continue;
-                int x = MARGIN + c * CELL_SIZE;
-                int y = MARGIN + r * CELL_SIZE;
+                int x = MARGIN + c * cellSize;
+                int y = MARGIN + r * cellSize;
                 if (piece == 'X') {
                     g2.setColor(X_COLOR);
-                    g2.drawLine(x + pad, y + pad, x + CELL_SIZE - pad, y + CELL_SIZE - pad);
-                    g2.drawLine(x + CELL_SIZE - pad, y + pad, x + pad, y + CELL_SIZE - pad);
+                    g2.drawLine(x + pad, y + pad, x + cellSize - pad, y + cellSize - pad);
+                    g2.drawLine(x + cellSize - pad, y + pad, x + pad, y + cellSize - pad);
                 } else if (piece == 'O') {
                     g2.setColor(O_COLOR);
-                    g2.drawOval(x + pad, y + pad, CELL_SIZE - pad * 2, CELL_SIZE - pad * 2);
+                    g2.drawOval(x + pad, y + pad, cellSize - pad * 2, cellSize - pad * 2);
                 }
             }
         }
@@ -170,10 +211,10 @@ public class BoardPanel extends JPanel {
         if (winningCells.size() >= 2) {
             int[] first = winningCells.get(0);
             int[] last = winningCells.get(winningCells.size() - 1);
-            int x1 = MARGIN + first[1] * CELL_SIZE + CELL_SIZE / 2;
-            int y1 = MARGIN + first[0] * CELL_SIZE + CELL_SIZE / 2;
-            int x2 = MARGIN + last[1] * CELL_SIZE + CELL_SIZE / 2;
-            int y2 = MARGIN + last[0] * CELL_SIZE + CELL_SIZE / 2;
+            int x1 = MARGIN + first[1] * cellSize + cellSize / 2;
+            int y1 = MARGIN + first[0] * cellSize + cellSize / 2;
+            int x2 = MARGIN + last[1] * cellSize + cellSize / 2;
+            int y2 = MARGIN + last[0] * cellSize + cellSize / 2;
             g2.setColor(WIN_LINE_COLOR);
             g2.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.drawLine(x1, y1, x2, y2);
