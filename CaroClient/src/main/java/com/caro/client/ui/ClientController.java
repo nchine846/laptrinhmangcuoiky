@@ -84,11 +84,13 @@ public class ClientController {
         socketClient.sendPacket(new Packet(MessageType.PROFILE));
     }
 
-    public void createRoom(String roomName, int boardSize, int turnSeconds, String password) {
+    public void createRoom(String roomName, int boardSize, int turnSeconds, String gameRule, int eloBet, String password) {
         socketClient.sendPacket(new Packet(MessageType.CREATE_ROOM)
                 .put("roomName", roomName)
                 .put("boardSize", boardSize)
                 .put("turnSeconds", turnSeconds)
+                .put("gameRule", gameRule != null ? gameRule : "FREE_STYLE")
+                .put("eloBet", eloBet)
                 .put("password", password != null ? password : ""));
     }
 
@@ -187,7 +189,9 @@ public class ClientController {
                         packet.getString("roomId", ""),
                         packet.getString("roomName", ""),
                         packet.getInt("boardSize", 15),
-                        packet.getInt("turnSeconds", 30));
+                        packet.getInt("turnSeconds", 30),
+                        packet.getString("gameRule", "FREE_STYLE"),
+                        packet.getInt("eloBet", 0));
                 gameFrame.setVisible(true);
                 break;
 
@@ -216,6 +220,8 @@ public class ClientController {
                         packet.getString("roomName", ""),
                         packet.getInt("boardSize", 15),
                         packet.getInt("turnSeconds", 30),
+                        packet.getString("gameRule", "FREE_STYLE"),
+                        packet.getInt("eloBet", 0),
                         packet.getInt("maxHints", 2),
                         packet.getString("yourSymbol", "X"),
                         packet.getString("currentTurn", "X"),
@@ -236,6 +242,8 @@ public class ClientController {
                         packet.getString("roomId", ""),
                         packet.getString("roomName", ""),
                         packet.getInt("boardSize", 15),
+                        packet.getString("gameRule", "FREE_STYLE"),
+                        packet.getInt("eloBet", 0),
                         packet.getInt("remainingSeconds", 30),
                         packet.getString("status", "PLAYING"),
                         packet.getString("currentTurn", ""),

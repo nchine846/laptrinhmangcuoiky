@@ -148,6 +148,8 @@ public class ClientHandler implements Runnable {
                         packet.getString("roomName", ""),
                         packet.getInt("boardSize", 15),
                         packet.getInt("turnSeconds", 30),
+                        packet.getString("gameRule", "FREE_STYLE"),
+                        packet.getInt("eloBet", 0),
                         packet.getString("password", "")
                 );
                 break;

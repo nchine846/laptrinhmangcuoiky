@@ -12,11 +12,14 @@ public class RoomInfo {
     private int spectatorCount;
     private int boardSize;
     private int turnSeconds;
+    private String gameRule; // FREE_STYLE, BLOCK_TWO_ENDS
+    private int eloBet;      // 0 = Elo chuẩn, >0 = mức cược cố định
     private boolean hasPassword;
-    private String status; // WAITING, PLAYING
+    private String status;   // WAITING, PLAYING
 
     public RoomInfo(String roomId, String roomName, String hostName, int playerCount, int maxPlayers,
-                    int spectatorCount, int boardSize, int turnSeconds, boolean hasPassword, String status) {
+                    int spectatorCount, int boardSize, int turnSeconds, String gameRule, int eloBet,
+                    boolean hasPassword, String status) {
         this.roomId = roomId;
         this.roomName = roomName;
         this.hostName = hostName;
@@ -25,6 +28,8 @@ public class RoomInfo {
         this.spectatorCount = spectatorCount;
         this.boardSize = boardSize;
         this.turnSeconds = turnSeconds;
+        this.gameRule = gameRule;
+        this.eloBet = eloBet;
         this.hasPassword = hasPassword;
         this.status = status;
     }
@@ -59,6 +64,14 @@ public class RoomInfo {
 
     public int getTurnSeconds() {
         return turnSeconds;
+    }
+
+    public String getGameRule() {
+        return gameRule;
+    }
+
+    public int getEloBet() {
+        return eloBet;
     }
 
     public boolean isHasPassword() {

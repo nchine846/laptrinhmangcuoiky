@@ -50,11 +50,11 @@ public class LobbyFrame extends JFrame {
         this.controller = controller;
         setTitle("Cờ Caro Online - Sảnh chờ (Lobby)");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(940, 580);
+        setSize(1060, 580);
         setLocationRelativeTo(null);
 
         roomModel = new DefaultTableModel(
-                new Object[]{"Mã phòng", "Tên phòng", "Chủ phòng", "Bàn cờ", "Thời gian", "Người chơi", "Khán giả", "Mật khẩu", "Trạng thái"}, 0) {
+                new Object[]{"Mã phòng", "Tên phòng", "Chủ phòng", "Bàn cờ", "Thời gian", "Luật chơi", "Cược Elo", "Người chơi", "Khán giả", "Mật khẩu", "Trạng thái"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -142,7 +142,7 @@ public class LobbyFrame extends JFrame {
                 if (e.getClickCount() == 2) {
                     int row = roomTable.getSelectedRow();
                     if (row >= 0) {
-                        String status = String.valueOf(roomModel.getValueAt(row, 8));
+                        String status = String.valueOf(roomModel.getValueAt(row, 10));
                         if ("Đang đấu".equals(status)) {
                             spectateSelectedRoom();
                         } else {
@@ -186,7 +186,7 @@ public class LobbyFrame extends JFrame {
     }
 
     /**
-     * Hộp thoại Tạo phòng tùy chỉnh (Tên phòng, Kích thước bàn cờ 15x15 / 20x20, Thời gian mỗi lượt, Mật khẩu tùy chọn).
+     * Hộp thoại Tạo phòng tùy chỉnh (Tên phòng, Kích thước bàn cờ, Thời gian lượt, Luật chơi, Mức cược Elo, Mật khẩu).
      */
     private void showCustomRoomDialog() {
         JPanel form = new JPanel(new GridBagLayout());
@@ -198,6 +198,17 @@ public class LobbyFrame extends JFrame {
         JComboBox<String> sizeBox = new JComboBox<>(new String[]{"15x15 (Tiêu chuẩn)", "20x20 (Bàn lớn)"});
         JComboBox<String> timerBox = new JComboBox<>(new String[]{"15 giây / lượt", "30 giây / lượt", "45 giây / lượt", "60 giây / lượt"});
         timerBox.setSelectedIndex(1); // Mặc định 30s
+        JComboBox<String> ruleBox = new JComboBox<>(new String[]{
+                "Tự do (Đủ 5 quân là thắng)",
+                "Caro Việt Nam (Chặn 2 đầu không thắng)"
+        });
+        JComboBox<String> betBox = new JComboBox<>(new String[]{
+                "0 - Tính Elo chuẩn",
+                "25 Elo",
+                "50 Elo",
+                "100 Elo",
+                "200 Elo"
+        });
         JPasswordField passwordField = new JPasswordField(18);
 
         gbc.gridx = 0; gbc.gridy = 0; form.add(new JLabel("Tên phòng:"), gbc);
@@ -209,11 +220,17 @@ public class LobbyFrame extends JFrame {
         gbc.gridx = 0; gbc.gridy = 2; form.add(new JLabel("Thời gian mỗi lượt:"), gbc);
         gbc.gridx = 1; gbc.gridy = 2; form.add(timerBox, gbc);
 
-        gbc.gridx = 0; gbc.gridy = 3; form.add(new JLabel("Mật khẩu (tùy chọn):"), gbc);
-        gbc.gridx = 1; gbc.gridy = 3; form.add(passwordField, gbc);
+        gbc.gridx = 0; gbc.gridy = 3; form.add(new JLabel("Luật chơi:"), gbc);
+        gbc.gridx = 1; gbc.gridy = 3; form.add(ruleBox, gbc);
 
-        gbc.gridx = 0; gbc.gridy = 4; gbc.gridwidth = 2;
-        JLabel hint = new JLabel("Để trống mật khẩu nếu muốn tạo phòng công khai.");
+        gbc.gridx = 0; gbc.gridy = 4; form.add(new JLabel("Mức cược (Elo):"), gbc);
+        gbc.gridx = 1; gbc.gridy = 4; form.add(betBox, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 5; form.add(new JLabel("Mật khẩu (tùy chọn):"), gbc);
+        gbc.gridx = 1; gbc.gridy = 5; form.add(passwordField, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 6; gbc.gridwidth = 2;
+        JLabel hint = new JLabel("Để trống mật khẩu nếu muốn tạo phòng công khai. Cược > 0 yêu cầu cả 2 đủ Elo.");
         hint.setFont(new Font("SansSerif", Font.ITALIC, 11));
         hint.setForeground(Color.GRAY);
         form.add(hint, gbc);
@@ -225,13 +242,16 @@ public class LobbyFrame extends JFrame {
             int boardSize = (sizeBox.getSelectedIndex() == 1) ? 20 : 15;
             int[] timerValues = {15, 30, 45, 60};
             int turnSeconds = timerValues[timerBox.getSelectedIndex()];
+            String gameRule = (ruleBox.getSelectedIndex() == 1) ? "BLOCK_TWO_ENDS" : "FREE_STYLE";
+            int[] betValues = {0, 25, 50, 100, 200};
+            int eloBet = betValues[betBox.getSelectedIndex()];
             String password = new String(passwordField.getPassword()).trim();
-            controller.createRoom(roomName, boardSize, turnSeconds, password);
+            controller.createRoom(roomName, boardSize, turnSeconds, gameRule, eloBet, password);
         }
     }
 
     private String promptPasswordIfNeeded(int selectedRow) {
-        String lockText = String.valueOf(roomModel.getValueAt(selectedRow, 7));
+        String lockText = String.valueOf(roomModel.getValueAt(selectedRow, 9));
         if (!"Có khóa".equals(lockText)) {
             return "";
         }
@@ -316,6 +336,10 @@ public class LobbyFrame extends JFrame {
             String status = "PLAYING".equals(obj.get("status").getAsString()) ? "Đang đấu" : "Đang chờ";
             int boardSize = obj.has("boardSize") ? obj.get("boardSize").getAsInt() : 15;
             int turnSeconds = obj.has("turnSeconds") ? obj.get("turnSeconds").getAsInt() : 30;
+            String gameRule = (obj.has("gameRule") && "BLOCK_TWO_ENDS".equals(obj.get("gameRule").getAsString()))
+                    ? "Chặn 2 đầu" : "Tự do";
+            int eloBet = obj.has("eloBet") ? obj.get("eloBet").getAsInt() : 0;
+            String eloBetText = (eloBet > 0) ? (eloBet + " Elo") : "Chuẩn";
             int specCount = obj.has("spectatorCount") ? obj.get("spectatorCount").getAsInt() : 0;
             boolean hasPwd = obj.has("hasPassword") && obj.get("hasPassword").getAsBoolean();
 
@@ -325,6 +349,8 @@ public class LobbyFrame extends JFrame {
                     obj.get("hostName").getAsString(),
                     boardSize + "x" + boardSize,
                     turnSeconds + "s",
+                    gameRule,
+                    eloBetText,
                     obj.get("playerCount").getAsInt() + "/" + obj.get("maxPlayers").getAsInt(),
                     specCount,
                     hasPwd ? "Có khóa" : "Công khai",

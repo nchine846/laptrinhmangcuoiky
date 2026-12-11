@@ -123,4 +123,36 @@ class GameEngineTest {
         assertEquals(7, winHint[0]);
         assertTrue(winHint[1] == 2 || winHint[1] == 7);
     }
+
+    @Test
+    void testBlockTwoEndsRule() {
+        GameEngine engine = new GameEngine(15, GameEngine.GameRule.BLOCK_TWO_ENDS);
+        // O chặn đầu trái (7,2) và đầu phải (7,8); X điền đủ 5 quân từ (7,3) đến (7,7)
+        assertTrue(engine.makeMove(7, 3, 'X').isValid());
+        assertTrue(engine.makeMove(7, 2, 'O').isValid());
+        assertTrue(engine.makeMove(7, 4, 'X').isValid());
+        assertTrue(engine.makeMove(7, 8, 'O').isValid());
+        assertTrue(engine.makeMove(7, 5, 'X').isValid());
+        assertTrue(engine.makeMove(0, 0, 'O').isValid());
+        assertTrue(engine.makeMove(7, 6, 'X').isValid());
+        assertTrue(engine.makeMove(0, 1, 'O').isValid());
+
+        // Đúng 5 quân bị O chặn cả 2 đầu -> CHƯA THẮNG theo luật Caro Việt Nam
+        GameEngine.MoveResult blockedFive = engine.makeMove(7, 7, 'X');
+        assertTrue(blockedFive.isValid());
+        assertFalse(blockedFive.isWin());
+        assertFalse(engine.isFinished());
+
+        // Nhưng 5 quân theo chiều dọc chỉ chặn 0-1 đầu -> THẮNG bình thường
+        assertTrue(engine.makeMove(0, 2, 'O').isValid());
+        assertTrue(engine.makeMove(3, 5, 'X').isValid());
+        assertTrue(engine.makeMove(0, 3, 'O').isValid());
+        assertTrue(engine.makeMove(4, 5, 'X').isValid());
+        assertTrue(engine.makeMove(1, 0, 'O').isValid());
+        assertTrue(engine.makeMove(5, 5, 'X').isValid());
+        assertTrue(engine.makeMove(1, 1, 'O').isValid());
+        assertTrue(engine.makeMove(6, 5, 'X').isValid());
+        // (3,5),(4,5),(5,5),(6,5),(7,5) -> 5 quân dọc thoáng 2 đầu!
+        assertTrue(engine.isFinished());
+    }
 }

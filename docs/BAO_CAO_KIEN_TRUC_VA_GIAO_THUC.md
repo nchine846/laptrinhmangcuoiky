@@ -68,7 +68,7 @@ flowchart TD
 | `LOGOUT` | *(rỗng)* | Đăng xuất tài khoản hiện tại. |
 | `PROFILE` | *(rỗng)* | Yêu cầu lấy lại thông tin cá nhân mới nhất (`elo`, `wins`, `losses`, `draws`). |
 | `LIST_ROOMS` | *(rỗng)* | Yêu cầu danh sách phòng đang mở và số người online. |
-| `CREATE_ROOM` | `roomName`, `boardSize` (`15`/`20`), `turnSeconds` (`15..60`), `password` (tùy chọn) | Tạo phòng chơi tùy chỉnh (kích thước bàn cờ, thời gian lượt, mật khẩu phòng). |
+| `CREATE_ROOM` | `roomName`, `boardSize` (`15`/`20`), `turnSeconds` (`15..60`), `gameRule` (`FREE_STYLE`/`BLOCK_TWO_ENDS`), `eloBet` (`0..500`), `password` (tùy chọn) | Tạo phòng chơi tùy chỉnh (kích thước bàn cờ, thời gian lượt, luật chơi, mức cược Elo, mật khẩu phòng). |
 | `JOIN_ROOM` | `roomId`, `password` (nếu có khóa) | Tham gia phòng đang chờ (người vào sau cầm quân `O`, tự động bắt đầu trận). |
 | `SPECTATE_ROOM` | `roomId`, `password` (nếu có khóa) | Vào theo dõi trực tiếp trận đấu với vai trò khán giả (Spectator). |
 | `QUICK_MATCH` | *(rỗng)* | Ghép trận nhanh (tự vào phòng công khai đang chờ đầu tiên, nếu không có thì tự tạo phòng). |

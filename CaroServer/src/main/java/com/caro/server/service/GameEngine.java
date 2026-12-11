@@ -9,24 +9,46 @@ import java.util.List;
  * Kiểm tra tính hợp lệ nước đi, phát hiện 5 quân liên tiếp (ngang/dọc/chéo) và hòa.
  */
 public class GameEngine {
+    public enum GameRule {
+        FREE_STYLE,      // Tự do: đủ 5 quân liên tiếp là thắng (kể cả bị chặn 2 đầu)
+        BLOCK_TWO_ENDS;  // Caro Việt Nam: 5 quân liên tiếp bị đối thủ chặn cả 2 đầu chưa thắng
+
+        public static GameRule fromString(String value) {
+            if (value != null && "BLOCK_TWO_ENDS".equalsIgnoreCase(value.trim())) {
+                return BLOCK_TWO_ENDS;
+            }
+            return FREE_STYLE;
+        }
+    }
+
     public static final char EMPTY = '\0';
     public static final char SYMBOL_X = 'X';
     public static final char SYMBOL_O = 'O';
     public static final int WIN_LENGTH = 5;
 
     private final int size;
+    private final GameRule rule;
     private final char[][] board;
     private char currentTurn;
     private int moveCount;
     private boolean finished;
 
     public GameEngine(int size) {
+        this(size, GameRule.FREE_STYLE);
+    }
+
+    public GameEngine(int size, GameRule rule) {
         if (size < WIN_LENGTH) {
             throw new IllegalArgumentException("Kích thước bàn cờ tối thiểu phải là " + WIN_LENGTH);
         }
         this.size = size;
+        this.rule = rule != null ? rule : GameRule.FREE_STYLE;
         this.board = new char[size][size];
         reset();
+    }
+
+    public GameRule getRule() {
+        return rule;
     }
 
     public synchronized void reset() {
@@ -112,6 +134,7 @@ public class GameEngine {
                 {1, 1},  // Chéo chính (\)
                 {1, -1}  // Chéo phụ (/)
         };
+        char oppSymbol = (symbol == SYMBOL_X) ? SYMBOL_O : SYMBOL_X;
 
         for (int[] dir : directions) {
             List<int[]> line = new ArrayList<>();
@@ -125,6 +148,7 @@ public class GameEngine {
                 r += dir[0];
                 c += dir[1];
             }
+            boolean blockedPos = (r >= 0 && r < size && c >= 0 && c < size && board[r][c] == oppSymbol);
 
             // Quét theo chiều âm
             r = row - dir[0];
@@ -134,8 +158,13 @@ public class GameEngine {
                 r -= dir[0];
                 c -= dir[1];
             }
+            boolean blockedNeg = (r >= 0 && r < size && c >= 0 && c < size && board[r][c] == oppSymbol);
 
             if (line.size() >= WIN_LENGTH) {
+                if (rule == GameRule.BLOCK_TWO_ENDS && line.size() == WIN_LENGTH && blockedPos && blockedNeg) {
+                    // Luật Caro Việt Nam: đúng 5 quân bị đối thủ chặn 2 đầu -> chưa tính thắng
+                    continue;
+                }
                 return line;
             }
         }
@@ -260,7 +289,12 @@ public class GameEngine {
     }
 
     private long scorePattern(int count, int openEnds) {
-        if (count >= 5) return 1_000_000L;
+        if (count >= 5) {
+            if (rule == GameRule.BLOCK_TWO_ENDS && count == 5 && openEnds == 0) {
+                return 500L; // Bị chặn 2 đầu không thắng theo luật Caro VN
+            }
+            return 1_000_000L;
+        }
         if (count == 4) {
             if (openEnds == 2) return 100_000L;
             if (openEnds == 1) return 15_000L;

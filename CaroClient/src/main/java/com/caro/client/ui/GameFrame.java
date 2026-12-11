@@ -219,7 +219,14 @@ public class GameFrame extends JFrame {
         controller.leaveRoom();
     }
 
-    public void enterWaitingRoom(String roomId, String roomName, int boardSize, int turnSeconds) {
+    private String formatRuleAndBet(String gameRule, int eloBet) {
+        String ruleText = "BLOCK_TWO_ENDS".equals(gameRule) ? "Luật Chặn 2 đầu" : "Luật Tự do";
+        String betText = eloBet > 0 ? ("Cược " + eloBet + " Elo") : "Elo chuẩn";
+        return ruleText + " | " + betText;
+    }
+
+    public void enterWaitingRoom(String roomId, String roomName, int boardSize, int turnSeconds,
+                                 String gameRule, int eloBet) {
         this.spectator = false;
         this.playing = false;
         this.yourSymbol = "X";
@@ -230,8 +237,9 @@ public class GameFrame extends JFrame {
         boardPanel.setInteractive(false);
         chatArea.setText("");
 
+        String meta = formatRuleAndBet(gameRule, eloBet);
         setTitle("Cờ Caro Online - Phòng " + roomId);
-        roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName + " (" + boardSize + "x" + boardSize + " | " + turnSeconds + "s/lượt)");
+        roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName + " (" + boardSize + "x" + boardSize + " | " + turnSeconds + "s | " + meta + ")");
         playersLabel.setText("Bạn là chủ phòng (Quân X) — Đang chờ đối thủ vào phòng...");
         turnLabel.setText("ĐANG CHỜ ĐỐI THỦ...");
         turnLabel.setBackground(new Color(255, 248, 225));
@@ -249,10 +257,11 @@ public class GameFrame extends JFrame {
 
         pack();
         setLocationRelativeTo(null);
-        appendChat("Hệ thống", "Đã tạo phòng " + roomId + " (" + boardSize + "x" + boardSize + ", " + turnSeconds + "s/lượt). Hãy chờ đối thủ tham gia!");
+        appendChat("Hệ thống", "Đã tạo phòng " + roomId + " (" + boardSize + "x" + boardSize + ", " + turnSeconds + "s/lượt, " + meta + "). Hãy chờ đối thủ tham gia!");
     }
 
-    public void startGame(String roomId, String roomName, int boardSize, int turnSeconds, int maxHints,
+    public void startGame(String roomId, String roomName, int boardSize, int turnSeconds,
+                          String gameRule, int eloBet, int maxHints,
                           String yourSymbol, String currentTurn,
                           String playerX, int playerXElo, String playerO, int playerOElo) {
         this.spectator = false;
@@ -262,9 +271,10 @@ public class GameFrame extends JFrame {
         this.maxHints = maxHints > 0 ? maxHints : 2;
         this.hintsRemaining = this.maxHints;
 
+        String meta = formatRuleAndBet(gameRule, eloBet);
         boardPanel.resetBoard(boardSize);
         setTitle("Cờ Caro Online - Phòng " + roomId + " (Quân " + yourSymbol + ")");
-        roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName + "  (Bạn cầm quân " + yourSymbol + ")");
+        roomTitleLabel.setText("Phòng [" + roomId + "] - " + roomName + " (Quân " + yourSymbol + " | " + meta + ")");
         playersLabel.setText(String.format("X: %s (Elo %d)   vs   O: %s (Elo %d)",
                 playerX, playerXElo, playerO, playerOElo));
 
@@ -281,14 +291,14 @@ public class GameFrame extends JFrame {
 
         pack();
         setLocationRelativeTo(null);
-        appendChat("Hệ thống", "Trận đấu bắt đầu! " + playerX + " (X) đi trước. Bạn có " + this.maxHints + " lượt gợi ý.");
+        appendChat("Hệ thống", "Trận đấu bắt đầu (" + meta + ")! " + playerX + " (X) đi trước. Bạn có " + this.maxHints + " lượt gợi ý.");
     }
 
     /**
      * Mở bàn cờ ở chế độ Khán giả (Spectator Mode): đồng bộ lại toàn bộ các nước đi đã đánh.
      */
-    public void enterSpectateMode(String roomId, String roomName, int boardSize, int remainingSeconds,
-                                  String status, String currentTurn,
+    public void enterSpectateMode(String roomId, String roomName, int boardSize, String gameRule, int eloBet,
+                                  int remainingSeconds, String status, String currentTurn,
                                   String playerX, int playerXElo, String playerO, int playerOElo,
                                   JsonArray moves) {
         this.spectator = true;
@@ -308,8 +318,9 @@ public class GameFrame extends JFrame {
             }
         }
 
+        String meta = formatRuleAndBet(gameRule, eloBet);
         setTitle("Cờ Caro Online - Đang theo dõi phòng " + roomId);
-        roomTitleLabel.setText("[KHÁN GIẢ] Phòng [" + roomId + "] - " + roomName + " (" + boardSize + "x" + boardSize + ")");
+        roomTitleLabel.setText("[KHÁN GIẢ] Phòng [" + roomId + "] - " + roomName + " (" + boardSize + "x" + boardSize + " | " + meta + ")");
         playersLabel.setText(String.format("X: %s (Elo %d)   vs   O: %s (Elo %d)",
                 playerX, playerXElo, playerO, playerOElo));
 

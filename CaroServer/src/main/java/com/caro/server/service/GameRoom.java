@@ -50,6 +50,8 @@ public class GameRoom {
     private final String roomName;
     private final int boardSize;
     private final int turnSeconds;
+    private final GameEngine.GameRule gameRule;
+    private final int eloBet; // 0 = tính Elo chuẩn (K=32), >0 = mức cược cố định
     private final String password; // null hoặc rỗng = phòng công khai
     private final GameEngine engine;
     private final UserDAO userDAO;
@@ -70,17 +72,28 @@ public class GameRoom {
     private ClientHandler rematchRequester;
 
     public GameRoom(String roomId, String roomName, ClientHandler host, int boardSize, int turnSeconds,
-                    String password, UserDAO userDAO, MatchDAO matchDAO, ScheduledExecutorService scheduler) {
+                    GameEngine.GameRule gameRule, int eloBet, String password,
+                    UserDAO userDAO, MatchDAO matchDAO, ScheduledExecutorService scheduler) {
         this.roomId = roomId;
         this.roomName = roomName;
         this.playerX = host;
         this.boardSize = boardSize;
         this.turnSeconds = turnSeconds;
+        this.gameRule = gameRule != null ? gameRule : GameEngine.GameRule.FREE_STYLE;
+        this.eloBet = Math.max(0, eloBet);
         this.password = (password != null && !password.trim().isEmpty()) ? password.trim() : "";
-        this.engine = new GameEngine(boardSize);
+        this.engine = new GameEngine(boardSize, this.gameRule);
         this.userDAO = userDAO;
         this.matchDAO = matchDAO;
         this.scheduler = scheduler;
+    }
+
+    public GameEngine.GameRule getGameRule() {
+        return gameRule;
+    }
+
+    public int getEloBet() {
+        return eloBet;
     }
 
     public String getRoomId() {
@@ -125,7 +138,7 @@ public class GameRoom {
                 : (playerO != null && playerO.getCurrentUser() != null ? playerO.getCurrentUser().getUsername() : "N/A");
         String statusText = (status == Status.PLAYING) ? "PLAYING" : "WAITING";
         return new RoomInfo(roomId, roomName, hostName, count, 2,
-                spectators.size(), boardSize, turnSeconds, hasPassword(), statusText);
+                spectators.size(), boardSize, turnSeconds, gameRule.name(), eloBet, hasPassword(), statusText);
     }
 
     /**
@@ -169,6 +182,8 @@ public class GameRoom {
                 .put("roomName", roomName)
                 .put("boardSize", boardSize)
                 .put("turnSeconds", turnSeconds)
+                .put("gameRule", gameRule.name())
+                .put("eloBet", eloBet)
                 .put("remainingSeconds", status == Status.PLAYING ? remainingSeconds : turnSeconds)
                 .put("status", status.name())
                 .put("currentTurn", status == Status.PLAYING ? String.valueOf(engine.getCurrentTurn()) : "")
@@ -222,6 +237,8 @@ public class GameRoom {
                 .put("roomName", roomName)
                 .put("boardSize", boardSize)
                 .put("turnSeconds", turnSeconds)
+                .put("gameRule", gameRule.name())
+                .put("eloBet", eloBet)
                 .put("maxHints", MAX_HINTS_PER_MATCH)
                 .put("yourSymbol", yourSymbol)
                 .put("currentTurn", "X")
@@ -550,18 +567,28 @@ public class GameRoom {
         User userX = playerX != null ? playerX.getCurrentUser() : winUser;
         User userO = playerO != null ? playerO.getCurrentUser() : loseUser;
 
-        int[] newElos = EloCalculator.calculate(winUser.getElo(), loseUser.getElo(), 1.0);
         int winOldElo = winUser.getElo();
         int loseOldElo = loseUser.getElo();
+        int winNewElo;
+        int loseNewElo;
+        if (eloBet > 0) {
+            // Cược Elo cố định: người thắng +eloBet, người thua -eloBet (tối thiểu giữ 100 Elo)
+            winNewElo = winOldElo + eloBet;
+            loseNewElo = Math.max(100, loseOldElo - eloBet);
+        } else {
+            int[] newElos = EloCalculator.calculate(winOldElo, loseOldElo, 1.0);
+            winNewElo = newElos[0];
+            loseNewElo = newElos[1];
+        }
 
         winUser.setWins(winUser.getWins() + 1);
-        winUser.setElo(newElos[0]);
+        winUser.setElo(winNewElo);
         loseUser.setLosses(loseUser.getLosses() + 1);
-        loseUser.setElo(newElos[1]);
+        loseUser.setElo(loseNewElo);
 
         try {
-            userDAO.updateStats(winUser.getId(), 1, 0, 0, newElos[0]);
-            userDAO.updateStats(loseUser.getId(), 0, 1, 0, newElos[1]);
+            userDAO.updateStats(winUser.getId(), 1, 0, 0, winNewElo);
+            userDAO.updateStats(loseUser.getId(), 0, 1, 0, loseNewElo);
             matchDAO.saveMatch(userX.getId(), userO.getId(), winUser.getId(), resultType);
         } catch (SQLException e) {
             System.err.println("[GameRoom] Lỗi cập nhật CSDL sau ván đấu phòng " + roomId + ": " + e.getMessage());
@@ -574,10 +601,11 @@ public class GameRoom {
                 .put("loser", loseUser.getUsername())
                 .put("resultType", resultType)
                 .put("reason", reason)
-                .put("winnerNewElo", newElos[0])
-                .put("winnerEloDelta", newElos[0] - winOldElo)
-                .put("loserNewElo", newElos[1])
-                .put("loserEloDelta", newElos[1] - loseOldElo);
+                .put("eloBet", eloBet)
+                .put("winnerNewElo", winNewElo)
+                .put("winnerEloDelta", winNewElo - winOldElo)
+                .put("loserNewElo", loseNewElo)
+                .put("loserEloDelta", loseNewElo - loseOldElo);
 
         JsonArray winArray = new JsonArray();
         for (int[] cell : winningCells) {
@@ -599,15 +627,21 @@ public class GameRoom {
         User userX = playerX.getCurrentUser();
         User userO = playerO.getCurrentUser();
 
-        int[] newElos = EloCalculator.calculate(userX.getElo(), userO.getElo(), 0.5);
+        int newEloX = userX.getElo();
+        int newEloO = userO.getElo();
+        if (eloBet == 0) {
+            int[] newElos = EloCalculator.calculate(userX.getElo(), userO.getElo(), 0.5);
+            newEloX = newElos[0];
+            newEloO = newElos[1];
+        }
         userX.setDraws(userX.getDraws() + 1);
-        userX.setElo(newElos[0]);
+        userX.setElo(newEloX);
         userO.setDraws(userO.getDraws() + 1);
-        userO.setElo(newElos[1]);
+        userO.setElo(newEloO);
 
         try {
-            userDAO.updateStats(userX.getId(), 0, 0, 1, newElos[0]);
-            userDAO.updateStats(userO.getId(), 0, 0, 1, newElos[1]);
+            userDAO.updateStats(userX.getId(), 0, 0, 1, newEloX);
+            userDAO.updateStats(userO.getId(), 0, 0, 1, newEloO);
             matchDAO.saveMatch(userX.getId(), userO.getId(), null, "DRAW");
         } catch (SQLException e) {
             System.err.println("[GameRoom] Lỗi lưu kết quả hòa phòng " + roomId + ": " + e.getMessage());

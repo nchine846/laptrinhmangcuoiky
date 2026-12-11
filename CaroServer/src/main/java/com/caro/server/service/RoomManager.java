@@ -39,11 +39,19 @@ public class RoomManager {
         this.authService = authService;
     }
 
-    public synchronized GameRoom createRoom(ClientHandler host, String roomName, int boardSize, int turnSeconds, String password) {
+    public synchronized GameRoom createRoom(ClientHandler host, String roomName, int boardSize, int turnSeconds,
+                                            String gameRuleStr, int eloBet, String password) {
         if (host.getCurrentRoom() != null) {
             host.sendPacket(Packet.error("Bạn đang ở trong một phòng khác."));
             return null;
         }
+        int validEloBet = Math.max(0, Math.min(500, eloBet));
+        if (validEloBet > 0 && host.getCurrentUser().getElo() < validEloBet) {
+            host.sendPacket(Packet.error("Bạn không đủ điểm Elo để tạo phòng cược " + validEloBet
+                    + " Elo (Elo hiện tại: " + host.getCurrentUser().getElo() + ")."));
+            return null;
+        }
+
         String id = "R" + roomSeq.incrementAndGet();
         String safeName = (roomName == null || roomName.trim().isEmpty())
                 ? "Phòng của " + host.getCurrentUser().getUsername()
@@ -56,13 +64,14 @@ public class RoomManager {
         int validBoardSize = (boardSize == 15 || boardSize == 20) ? boardSize : defaultBoardSize;
         // Validate thời gian mỗi lượt (10..120 giây, mặc định defaultTurnSeconds)
         int validTurnSeconds = (turnSeconds >= 10 && turnSeconds <= 120) ? turnSeconds : defaultTurnSeconds;
+        GameEngine.GameRule rule = GameEngine.GameRule.fromString(gameRuleStr);
         String safePassword = (password != null) ? password.trim() : "";
         if (safePassword.length() > 30) {
             safePassword = safePassword.substring(0, 30);
         }
 
-        GameRoom room = new GameRoom(id, safeName, host, validBoardSize, validTurnSeconds, safePassword,
-                userDAO, matchDAO, turnTimerScheduler);
+        GameRoom room = new GameRoom(id, safeName, host, validBoardSize, validTurnSeconds, rule, validEloBet,
+                safePassword, userDAO, matchDAO, turnTimerScheduler);
         rooms.put(id, room);
         host.setCurrentRoom(room);
 
@@ -71,6 +80,8 @@ public class RoomManager {
                 .put("roomName", safeName)
                 .put("boardSize", validBoardSize)
                 .put("turnSeconds", validTurnSeconds)
+                .put("gameRule", rule.name())
+                .put("eloBet", validEloBet)
                 .put("hasPassword", room.hasPassword()));
         broadcastRoomListToLobby();
         return room;
@@ -78,7 +89,7 @@ public class RoomManager {
 
     /**
      * Đồng bộ hóa khi nhiều Client cùng yêu cầu vào 1 phòng.
-     * Kiểm tra mật khẩu nếu là phòng riêng tư.
+     * Kiểm tra mật khẩu nếu là phòng riêng tư và kiểm tra đủ Elo nếu phòng có mức cược.
      */
     public synchronized void joinRoom(ClientHandler guest, String roomId, String password) {
         if (guest.getCurrentRoom() != null) {
@@ -96,6 +107,11 @@ public class RoomManager {
         }
         if (!room.checkPassword(password)) {
             guest.sendPacket(Packet.error("Mật khẩu phòng không chính xác."));
+            return;
+        }
+        if (room.getEloBet() > 0 && guest.getCurrentUser().getElo() < room.getEloBet()) {
+            guest.sendPacket(Packet.error("Bạn không đủ điểm Elo để vào phòng cược " + room.getEloBet()
+                    + " Elo (Elo hiện tại: " + guest.getCurrentUser().getElo() + ")."));
             return;
         }
         if (!room.join(guest)) {
@@ -148,13 +164,13 @@ public class RoomManager {
             return;
         }
         for (GameRoom room : rooms.values()) {
-            if (room.isJoinable() && !room.hasPassword()) {
+            if (room.isJoinable() && !room.hasPassword() && room.getEloBet() == 0) {
                 joinRoom(player, room.getRoomId(), "");
                 return;
             }
         }
         createRoom(player, "Ghép nhanh - " + player.getCurrentUser().getUsername(),
-                defaultBoardSize, defaultTurnSeconds, "");
+                defaultBoardSize, defaultTurnSeconds, "FREE_STYLE", 0, "");
     }
 
     public synchronized void leaveRoom(ClientHandler player, boolean disconnected) {
